@@ -2,9 +2,25 @@
 
 [![CI](https://github.com/darshmenon/reachlens/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/darshmenon/reachlens/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/darshmenon/reachlens)](https://github.com/darshmenon/reachlens/releases) [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE) ![python](https://img.shields.io/badge/python-3.9%2B-blue) ![MuJoCo](https://img.shields.io/badge/MuJoCo-orange)
 
-**Can my arm get there, and how comfortably?** Reachability and IK-success maps for robot arms, in MuJoCo. No ROS, no simulator window: it only needs the arm's MJCF.
+**Use it when** you want to know whether your robot arm can reach a spot, for example before placing a table or a part. It needs no robot and no ROS.
 
-For a grid of tool-down poses it runs damped-least-squares IK and records, per point:
+**What it does:** using a MuJoCo model file of the arm (MJCF, an XML description of the robot), it checks positions with the tool pointing straight down and draws a map of which are reachable and how close the arm gets to its joint limits. It ignores collisions. For 6-joint arms.
+
+**What you get back:** `REACHABLE` or `UNREACHABLE` for one position, or a map image plus a CSV file (see the pictures below).
+
+**First command** (not on PyPI; models are not bundled, so fetch one first):
+
+```bash
+pip install git+https://github.com/darshmenon/reachlens        # numpy, mujoco, matplotlib, pillow
+curl -fL --create-dirs -o ~/models/ur3/ur3.xml \
+    https://raw.githubusercontent.com/darshmenon/UR3_ROS2_PICK_AND_PLACE/main/ur_rl_training/models/ur3/ur3.xml
+export REACHLENS_MODELS=~/models
+reachlens check --arm ur3 --tool-length 0.06 --pose 0.28 0.14 0.12      # exit code 0 reachable, 1 not
+```
+
+`--pose` is x y z in metres from the arm's base; `--tool-length` is the length of the tool on the wrist.
+
+For a grid of tool-down poses it solves inverse kinematics (IK: finding joint angles that put the tool there) by damped least squares and records, per point:
 
 - **IK success**: did a solution converge (position < 1 mm, tool axis < 0.5 deg off vertical)?
 - **Manipulability**: Yoshikawa `sqrt(det(J J^T))` at the solution, low near singularities.
@@ -12,11 +28,9 @@ For a grid of tool-down poses it runs damped-least-squares IK and records, per p
 
 ## Quick start
 
-```bash
-pip install git+https://github.com/darshmenon/reachlens        # numpy, mujoco, matplotlib, pillow
+With `REACHLENS_MODELS` set as above:
 
-export REACHLENS_MODELS=~/models      # a folder holding ur3/ur3.xml or universal_robots_ur5e/ur5e.xml (see "Models")
-reachlens check --arm ur3 --tool-length 0.06 --pose 0.28 0.14 0.12      # REACHABLE, exit 0 (1 if not)
+```bash
 reachlens map --arm ur3 --z 0.15 --jobs 4 --out reach.png               # heatmap + reach.csv, 4 processes
 ```
 
@@ -158,5 +172,5 @@ a visual stand-in at the hole position, not part of the model.
 ## Tests
 
 ```bash
-pip install -e .[test] && pytest        # 13 tests, about 4 s; model-dependent ones skip when the MJCF is missing
+pip install -e .[test] && pytest        # 31 tests; some skip without the model files or the C++ core
 ```
