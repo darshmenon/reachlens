@@ -220,3 +220,11 @@ def test_cli_labels_the_plot_with_the_model_that_was_loaded(tmp_path, capsys):
     assert rc == 0
     out = capsys.readouterr().out
     assert out.startswith("lite6:") and "ur3:" not in out
+
+
+def test_full_robot_model_gets_a_clear_error(tmp_path):
+    p = tmp_path / "robot.xml"
+    p.write_text("<mujoco><worldbody><body pos='0 0 .3'><freejoint/><geom size='.1'/><body><joint axis='0 1 0'/>"
+                 "<geom size='.05'/><site name='attachment_site'/></body></body></worldbody></mujoco>")
+    with pytest.raises(ValueError, match="free joint"):
+        load_arm("custom", xml=str(p))

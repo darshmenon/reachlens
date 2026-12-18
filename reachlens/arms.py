@@ -75,6 +75,9 @@ def load_arm(arm="ur3", xml=None, site=None):
     """Returns (model, data, site_id, qpos0) for a 6-joint arm with a tool site."""
     path = xml if (xml and arm not in ARMS) else resolve_xml(arm, xml)
     model = mujoco.MjModel.from_xml_path(path)
+    if (model.jnt_type == mujoco.mjtJoint.mjJNT_FREE).any():
+        raise ValueError(f"{path}: the model has a free joint (a floating base, i.e. a full robot such as a legged robot with an arm). "
+                         "reachlens needs an arm-only MJCF with a fixed base; export or write the arm on its own, with the tool site")
     data = mujoco.MjData(model)
     name = site or (ARMS[arm].site if arm in ARMS else "attachment_site")
     sid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, name)
