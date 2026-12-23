@@ -55,6 +55,7 @@ for(const q of pr){const i=q.i;if(D.r[i]){const c=ramp(val(i));cx.fillStyle=`rgb
 else cx.fillStyle='rgba(150,150,160,.25)';cx.beginPath();cx.arc(q.p[0],q.p[1],D.r[i]?rad:rad*.6,0,6.3);cx.fill();}
 const o=proj(0,0,zs[0]-(zs[zs.length-1]-zs[0])*.02),ax=[['x',[.12,0,0],'#d9534f'],['y',[0,.12,0],'#3cb371'],['z',[0,0,.12],'#4a7bd0']];
 cx.lineWidth=2;cx.font='14px system-ui';for(const[n,v,c]of ax){const e=proj(v[0],v[1],zs[0]+v[2]-(zs[zs.length-1]-zs[0])*.02);cx.strokeStyle=c;cx.fillStyle=c;cx.beginPath();cx.moveTo(o[0],o[1]);cx.lineTo(e[0],e[1]);cx.stroke();cx.fillText(n,e[0]+4,e[1]-4);}
+for(const m of D.marks){const q=proj(m[0],m[1],m[2]);cx.fillStyle='#e5484d';cx.strokeStyle=css('--fg');cx.lineWidth=1.5;cx.beginPath();for(let k=0;k<10;k++){const r=k%2?5:11,a=-1.5708+k*0.6283;cx.lineTo(q[0]+r*Math.cos(a),q[1]+r*Math.sin(a));}cx.closePath();cx.fill();cx.stroke();cx.fillStyle=css('--fg');cx.fillText(m[3],q[0]+14,q[1]+4);}
 const b=proj(0,0,D.base);cx.fillStyle=css('--fg');cx.beginPath();cx.arc(b[0],b[1],5,0,6.3);cx.fill();cx.fillText('base',b[0]+8,b[1]+4);
 cx.fillStyle=css('--mut');cx.fillText(`${pts.filter(i=>D.r[i]).length} reachable points shown`,12,cv.height-12);}
 function loop(){if(spin.checked&&!drag)yaw+=0.004;draw();requestAnimationFrame(loop);}
@@ -85,12 +86,13 @@ def sample_volume(model, data, site, q_home, zs, half, n, tool_length=0.0, yaw=0
     return cols
 
 
-def write_html(cols, arm, out, n, base_z=0.0):
-    """Self-contained page from sampled columns. base_z is where the arm base sits (drawn as a dot)."""
+def write_html(cols, arm, out, n, base_z=0.0, marks=None):
+    """Self-contained page from sampled columns. base_z is where the arm base sits (drawn as a dot).
+    marks: optional [(x, y, z, label), ...] drawn as labelled stars on top of the points (arm base frame)."""
     reach = sum(cols["r"])
     total = len(cols["r"])
     summ = f"{reach} of {total} sampled poses reachable ({reach / max(total, 1):.0%})."
-    data = dict(cols, n=n, base=base_z)
+    data = dict(cols, n=n, base=base_z, marks=[[float(x), float(y), float(z), str(lab)] for x, y, z, lab in (marks or [])])
     html = (_PAGE.replace("__ARM__", arm).replace("__SUMMARY__", summ)
             .replace("__DATA__", json.dumps(data, separators=(",", ":"))))
     with open(out, "w", encoding="utf-8") as f:

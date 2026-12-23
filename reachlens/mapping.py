@@ -101,9 +101,77 @@ def write_csv(path, rows):
             w.writerow({k: (f"{r[k]:.6g}" if isinstance(r[k], float) else r[k]) for k in FIELDS})
 
 
+def write_json(path, res):
+    """Summary plus every point, for other tools (same fields as the CSV)."""
+    import json
+    rows = [{k: (float(r[k]) if isinstance(r[k], (float, np.floating)) else int(r[k])) for k in FIELDS}
+            for r in res["rows"]]
+    with open(path, "w") as f:
+        json.dump({"z": float(res["z"]), "summary": summary(res), "points": rows}, f, indent=1)
+
+
 def summary(res):
     rows = res["rows"]
     ok = [r for r in rows if r["reachable"]]
     return dict(points=len(rows), reachable=len(ok), success_rate=len(ok) / max(len(rows), 1),
                 mean_manipulability=float(np.mean([r["manipulability"] for r in ok])) if ok else 0.0,
                 min_limit_margin=float(min((r["limit_margin"] for r in ok), default=0.0)))
+
+
+def rank_base_positions(res, targets, offsets):
+    """Rank candidate base positions for a set of target points (x, y in the current base frame).
+
+    A target is reachable from a base at (bx, by) when the map point at (x - bx, y - by) is reachable (nearest grid
+    cell; outside the map counts as unreachable). Same slice height for all targets. Returns a list of dicts
+    sorted by reachable count, then mean manipulability: base, reachable, total, mean_manipulability."""
+    xs, ys = res["xs"], res["ys"]
+    reach, manip = res["grids"]["reachable"], res["grids"]["manipulability"]
+    step_x = xs[1] - xs[0] if len(xs) > 1 else 1.0
+    step_y = ys[1] - ys[0] if len(ys) > 1 else 1.0
+    out = []
+    for bx, by in offsets:
+        n_ok, ms = 0, []
+        for tx, ty in targets:
+            rx, ry = tx - bx, ty - by
+            i = int(round((rx - xs[0]) / step_x))
+            j = int(round((ry - ys[0]) / step_y))
+            if 0 <= i < len(xs) and 0 <= j < len(ys) and abs(rx - xs[i]) <= step_x and abs(ry - ys[j]) <= step_y \
+                    and reach[j, i] > 0:
+                n_ok += 1
+                ms.append(float(manip[j, i]))
+        out.append(dict(base=(float(bx), float(by)), reachable=n_ok, total=len(targets),
+                        mean_manipulability=float(np.mean(ms)) if ms else 0.0))
+    out.sort(key=lambda r: (-r["reachable"], -r["mean_manipulability"]))
+    return out
+
+
+def orientation_index(model, data, site, z, half=0.5, n=9, q_home=None, tilts_deg=(0.0, 20.0, 40.0), azimuths=4,
+                      tool_length=0.0, **ik_kw):
+    """Fraction of tool orientations (tool-down plus tilts in several directions) that reach each grid point.
+
+    Returns dict(xs, ys, z, index) with index[j, i] in 0..1. Tool-down only is tilt 0; each non-zero tilt is tried at
+    `azimuths` headings."""
+    from reachlens.ik import tool_down
+    base = tool_down(0.0)
+    rots = [base]
+    for t in tilts_deg:
+        if t == 0:
+            continue
+        for k in range(azimuths):
+            a, tr = 2 * np.pi * k / azimuths, np.deg2rad(t)
+            ax = np.array([np.cos(a), np.sin(a), 0.0])
+            K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
+            Rt = np.eye(3) + np.sin(tr) * K + (1 - np.cos(tr)) * (K @ K)
+            rots.append(Rt @ base)
+    xs = np.linspace(-half, half, n)
+    ys = np.linspace(-half, half, n)
+    idx = np.zeros((n, n))
+    for j, y in enumerate(ys):
+        for i, x in enumerate(xs):
+            ok = 0
+            for R in rots:
+                r = solve_pose(model, data, site, (x, y, z), R, tool_length=tool_length,
+                               seeds=[q_home] if q_home is not None else [], **ik_kw)
+                ok += int(r.reachable)
+            idx[j, i] = ok / len(rots)
+    return dict(xs=xs, ys=ys, z=z, index=idx)

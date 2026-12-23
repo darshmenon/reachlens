@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- `--arm-body NAME` (with `--xml`): map only that body and its children, fixed in place, so a full robot with a floating base and an arm can be mapped. Unit-tested on a small model.
+- `reachlens place --target X Y ...` ranks arm base positions by how many targets they reach (tool-down, one height). `orientation_index` (library) gives the fraction of tool orientations (tool-down plus tilts) that reach each point. Unit-tested.
+- `map --json` writes the summary and every point to JSON next to the PNG. `lite6` is a built-in arm name (model still found on disk, not bundled).
+- A model with a free joint (a full robot, e.g. Go2 with an arm) now fails with one clear message saying reachlens needs an arm-only MJCF, instead of failing later or giving wrong numbers.
+- `volume --mark X Y Z LABEL` (repeatable) draws labelled stars in the 3D page, like `map --mark` in 2D. Used to show where a cube sits for three arm mount heights.
 
 ## 0.4.0
 - Checked on a non-UR arm: UFactory Lite6 (mujoco_menagerie, loaded with `--xml`). A tool-down map at z=0.25 m reaches out to 0.44 m, matching UFactory's published 440 mm reach, and the C++ and Python solvers give the same reachable mask (548 of 961 points; 0.50 s against 4.18 s). A test pins the radius, and CI fetches the Lite6 model.

@@ -6,12 +6,14 @@ import numpy as np
 
 from reachlens.arms import ARMS, ArmNotFound, load_arm
 from reachlens.ik import solve_pose, tool_down
-from reachlens.mapping import map_slice, summary, write_csv
+from reachlens.mapping import map_slice, rank_base_positions, summary, write_csv, write_json
 
 
 def _add_common(p):
     p.add_argument("--arm", choices=sorted(ARMS), default="ur3")
     p.add_argument("--xml", help="MJCF path (overrides the lookup; needs a tool site)")
+    p.add_argument("--arm-body", help="with --xml: map only this body and its children, fixed in place "
+                                      "(for a full robot with a floating base that carries an arm)")
     p.add_argument("--site", help="tool site name (default attachment_site)")
     p.add_argument("--yaw", type=float, default=0.0, help="tool yaw about the vertical, rad")
     p.add_argument("--tool-length", type=float, default=0.0,
@@ -30,6 +32,7 @@ def main(argv=None):
     m.add_argument("-n", type=int, default=41, help="grid points per side")
     m.add_argument("--out", default="reach.png", help="heatmap PNG; a CSV with the same name is written next to it")
     m.add_argument("--no-csv", action="store_true")
+    m.add_argument("--json", action="store_true", help="also write a JSON file (summary and all points) next to the PNG")
     m.add_argument("-j", "--jobs", type=int, default=1,
                    help="worker processes (rows solved independently; default 1 = one chain over the whole grid, "
                         "identical to 0.2.0). Same reachable mask, a few points may pick another arm configuration")
@@ -46,6 +49,17 @@ def main(argv=None):
     v.add_argument("--half", type=float)
     v.add_argument("-n", type=int, default=25, help="grid points per side per slice")
     v.add_argument("--out", default="reach3d.html")
+    v.add_argument("--mark", nargs=4, action="append", metavar=("X", "Y", "Z", "LABEL"), default=[],
+                   help="mark a point in the 3D page (repeatable), e.g. --mark 0.5 0 -0.25 cube")
+    pl = sub.add_parser("place", help="rank arm base positions by how many target points they reach (tool-down, one height)")
+    _add_common(pl)
+    pl.add_argument("--target", nargs=2, type=float, action="append", metavar=("X", "Y"), required=True,
+                    help="target point in the current base frame (repeatable)")
+    pl.add_argument("--z", type=float, help="target height in m (default per arm)")
+    pl.add_argument("--span", type=float, default=0.5, help="candidate bases lie within +/- span m of the origin")
+    pl.add_argument("--step", type=float, default=0.1, help="candidate spacing in m")
+    pl.add_argument("-n", type=int, default=21, help="map grid points per side")
+    pl.add_argument("--top", type=int, default=5)
     r = sub.add_parser("render", help="render the arm at the IK solution for one tool-down pose (PNG)")
     _add_common(r)
     r.add_argument("--pose", nargs=3, type=float, metavar=("X", "Y", "Z"), required=True)
@@ -64,7 +78,7 @@ def main(argv=None):
     g.add_argument("--fps", type=int, default=12)
     a = ap.parse_args(argv)
     try:
-        model, data, site, q0 = load_arm(a.arm, a.xml, a.site)
+        model, data, site, q0 = load_arm(a.arm, a.xml, a.site, a.arm_body)
     except (ArmNotFound, ValueError) as e:
         print(f"reachlens: {e}", file=sys.stderr)
         return 2
@@ -79,6 +93,18 @@ def main(argv=None):
         return 0 if r.reachable else 1
 
     spec = ARMS.get(a.arm)
+    if a.cmd == "place":
+        z = a.z if a.z is not None else (spec.default_z if spec else 0.3)
+        reach = (spec.default_range if spec else 0.8)
+        far = max(max(abs(x), abs(y)) for x, y in a.target) + a.span
+        res = map_slice(model, data, site, z, half=max(reach * 1.2, 0.3), n=a.n, q_home=q0, yaw=a.yaw,
+                        tool_length=a.tool_length)
+        cand = np.arange(-a.span, a.span + 1e-9, a.step)
+        ranked = rank_base_positions(res, [tuple(t) for t in a.target], [(bx, by) for bx in cand for by in cand])
+        for r in ranked[:a.top]:
+            print(f"base ({r['base'][0]:+.2f}, {r['base'][1]:+.2f}) m: {r['reachable']}/{r['total']} targets reachable, "
+                  f"mean manipulability {r['mean_manipulability']:.4f}")
+        return 0 if ranked and ranked[0]["reachable"] == ranked[0]["total"] else 1
     name = os.path.splitext(os.path.basename(a.xml))[0] if a.xml else a.arm      # label by the model actually loaded
     if a.cmd == "volume":
         from reachlens.volume import sample_volume, write_html
@@ -87,7 +113,7 @@ def main(argv=None):
         half = a.half if a.half is not None else (spec.default_range if spec else 0.8)
         cols = sample_volume(model, data, site, q0, np.linspace(z0, z1, a.slices), half, a.n,
                              tool_length=a.tool_length, yaw=a.yaw)
-        info = write_html(cols, name, a.out, a.n)
+        info = write_html(cols, name, a.out, a.n, marks=[(float(x), float(y), float(z), lab) for x, y, z, lab in a.mark])
         print(f"{name}: {info['reachable']}/{info['points']} poses reachable over z={z0:.2f}..{z1:.2f} m")
         print(f"wrote {a.out} ({info['bytes'] / 1e3:.0f} kB, self-contained)")
         return 0
@@ -127,6 +153,10 @@ def main(argv=None):
         csv_path = os.path.splitext(a.out)[0] + ".csv"
         write_csv(csv_path, res["rows"])
         print(f"wrote {csv_path}")
+    if a.json:
+        json_path = os.path.splitext(a.out)[0] + ".json"
+        write_json(json_path, res)
+        print(f"wrote {json_path}")
     return 0
 
 

@@ -53,6 +53,16 @@ def test_volume_html_is_self_contained_and_data_roundtrips(tmp_path):
     assert d["r"] == [1, 1, 0] and d["n"] == 3 and len(d["x"]) == 3
 
 
+def test_volume_html_marks_roundtrip(tmp_path):
+    out = tmp_path / "v.html"
+    write_html(_cols(), "ur3", str(out), n=3, marks=[(0.5, 0.0, -0.25, "cube")])
+    d = json.loads(re.search(r"const D=(\{.*?\});const cv", out.read_text(), re.S).group(1))
+    assert d["marks"] == [[0.5, 0.0, -0.25, "cube"]]
+    write_html(_cols(), "ur3", str(out), n=3)
+    d = json.loads(re.search(r"const D=(\{.*?\});const cv", out.read_text(), re.S).group(1))
+    assert d["marks"] == []
+
+
 def test_volume_html_has_controls(tmp_path):
     out = tmp_path / "v.html"
     write_html(_cols(), "ur5e", str(out), n=3)

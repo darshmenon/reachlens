@@ -174,3 +174,19 @@ a visual stand-in at the hole position, not part of the model.
 ```bash
 pip install -e .[test] && pytest        # 31 tests; some skip without the model files or the C++ core
 ```
+
+## Tested on
+
+Only what was actually run (dates are when):
+- Unit tests (`tests/`), including a synthetic full-robot model that must fail with the free-joint message (2026-12-18).
+- Not run on the Go2 arm model: that model has a floating base, so it needs an arm-only MJCF first. The arms and checks mentioned above (UR3, UR5e, Lite6) are from earlier runs by the author.
+
+## Works well with
+
+| Repo | How |
+|---|---|
+| [mjcf_doctor](https://github.com/darshmenon/mjcf_doctor) | validate the MuJoCo model it reads |
+| [trajlens](https://github.com/darshmenon/trajlens) | next check once a target is reachable |
+| [UR3_ROS2_PICK_AND_PLACE](https://github.com/darshmenon/UR3_ROS2_PICK_AND_PLACE) | plan to reachable spots |
+
+More robotics tools and stacks: [github.com/darshmenon](https://github.com/darshmenon?tab=repositories). If this helps you, a star on the repos you use is appreciated.

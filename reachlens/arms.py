@@ -31,6 +31,14 @@ ARMS = {
                     rel=("ur5e.xml", "ur5e/ur5e.xml", "universal_robots_ur5e/ur5e.xml",
                          "mujoco_menagerie/universal_robots_ur5e/ur5e.xml"),
                     default_range=0.95, default_z=0.3),
+    # checked in 0.4.0 against UFactory's published 440 mm reach (tests/test_reachlens.py)
+    "lite6": ArmSpec("lite6", "REACHLENS_LITE6_XML",
+                     (os.path.join(os.environ.get("MUJOCO_MENAGERIE_PATH", os.path.join(_HOME, "mujoco_menagerie")),
+                                   "ufactory_lite6/lite6.xml"),
+                      os.path.join(_HOME, "mujoco_menagerie/ufactory_lite6/lite6.xml")),
+                     rel=("lite6.xml", "lite6/lite6.xml", "ufactory_lite6/lite6.xml",
+                          "mujoco_menagerie/ufactory_lite6/lite6.xml"),
+                     default_range=0.5, default_z=0.25),
 }
 
 
@@ -71,10 +79,26 @@ def resolve_xml(arm, xml=None):
                       f"Looked at: {', '.join(shown)}")
 
 
-def load_arm(arm="ur3", xml=None, site=None):
+def _arm_subtree(path, body_name):
+    """Compile only the named body and everything below it, fixed to the world at its own origin. For a full robot
+    (floating base, legs) that carries an arm: pass the arm's base body and map it like a stand-alone arm."""
+    spec = mujoco.MjSpec.from_file(path)
+    body = spec.body(body_name)
+    if body is None:
+        names = ", ".join(b.name for b in spec.bodies[1:13] if b.name)
+        raise ValueError(f"{path}: no body named '{body_name}' (first bodies: {names})")
+    new = mujoco.MjSpec()
+    new.worldbody.add_frame().attach_body(body, "", "")
+    return new.compile()
+
+
+def load_arm(arm="ur3", xml=None, site=None, arm_body=None):
     """Returns (model, data, site_id, qpos0) for a 6-joint arm with a tool site."""
     path = xml if (xml and arm not in ARMS) else resolve_xml(arm, xml)
-    model = mujoco.MjModel.from_xml_path(path)
+    if arm_body:
+        model = _arm_subtree(path, arm_body)
+    else:
+        model = mujoco.MjModel.from_xml_path(path)
     if (model.jnt_type == mujoco.mjtJoint.mjJNT_FREE).any():
         raise ValueError(f"{path}: the model has a free joint (a floating base, i.e. a full robot such as a legged robot with an arm). "
                          "reachlens needs an arm-only MJCF with a fixed base; export or write the arm on its own, with the tool site")

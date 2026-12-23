@@ -228,3 +228,60 @@ def test_full_robot_model_gets_a_clear_error(tmp_path):
                  "<geom size='.05'/><site name='attachment_site'/></body></body></worldbody></mujoco>")
     with pytest.raises(ValueError, match="free joint"):
         load_arm("custom", xml=str(p))
+
+
+def test_json_export(tmp_path, capsys):
+    import json
+    rc = main(["map", "--arm", "ur3", "--z", "0.25", "--half", "0.3", "-n", "3", "--out", str(tmp_path / "m.png"),
+               "--no-csv", "--json"])
+    assert rc == 0
+    d = json.loads((tmp_path / "m.json").read_text())
+    assert d["summary"]["points"] == 9 and len(d["points"]) == 9 and d["points"][0]["reachable"] in (0, 1)
+
+
+def test_lite6_is_a_builtin_arm():
+    assert "lite6" in ARMS
+
+
+def test_rank_base_positions_prefers_the_base_that_reaches_more():
+    from reachlens.mapping import rank_base_positions
+    xs = ys = np.linspace(-0.5, 0.5, 11)
+    reach = np.zeros((11, 11))
+    X, Y = np.meshgrid(xs, ys)
+    reach[np.hypot(X, Y) <= 0.3] = 1.0
+    res = dict(xs=xs, ys=ys, z=0.2, grids=dict(reachable=reach, manipulability=np.where(reach > 0, 0.1, np.nan)))
+    targets = [(0.4, 0.0), (0.5, 0.1)]
+    ranked = rank_base_positions(res, targets, [(0.0, 0.0), (0.3, 0.0), (5.0, 5.0)])
+    assert ranked[0]["base"] == (0.3, 0.0) and ranked[0]["reachable"] == 2
+    assert ranked[-1]["reachable"] == 0 and ranked[-1]["total"] == 2
+
+
+def test_orientation_index_ur3():
+    from reachlens.mapping import orientation_index
+    m, d, s, q0 = load_arm("ur3")
+    r = orientation_index(m, d, s, 0.25, half=0.3, n=3, q_home=q0, tilts_deg=(0.0, 30.0), azimuths=2)
+    assert r["index"].shape == (3, 3) and 0.0 <= r["index"].min() and r["index"].max() <= 1.0
+    assert r["index"].max() > 0          # some points are reachable
+
+
+def test_cli_place(capsys):
+    rc = main(["place", "--arm", "ur3", "--target", "0.2", "0.0", "--target", "0.3", "0.1", "--span", "0.1",
+               "--step", "0.1", "-n", "9", "--top", "2"])
+    out = capsys.readouterr().out
+    assert rc == 0 and "targets reachable" in out
+
+
+def test_arm_subtree_of_a_full_robot(tmp_path):
+    p = tmp_path / "robot.xml"
+    p.write_text("""<mujoco><worldbody><body name="robot" pos="0 0 .3"><freejoint/><geom size=".1"/>
+      <body name="leg" pos=".1 0 0"><joint name="l1" axis="0 1 0"/><geom size=".02"/></body>
+      <body name="arm_base" pos="0 0 .1"><geom size=".03"/>
+        <body name="a1" pos="0 0 .1"><joint name="j1" axis="0 0 1" range="-3 3"/><geom size=".02"/>
+          <body name="a2" pos="0 0 .2"><joint name="j2" axis="0 1 0" range="-3 3"/><geom size=".02"/>
+            <site name="attachment_site" pos="0 0 .2"/></body></body></body></body></worldbody></mujoco>""")
+    with pytest.raises(ValueError, match="free joint"):
+        load_arm("custom", xml=str(p))
+    m, d, s, q0 = load_arm("custom", xml=str(p), arm_body="arm_base")
+    assert m.nq == 2 and [m.joint(i).name for i in range(m.njnt)] == ["j1", "j2"]
+    with pytest.raises(ValueError, match="no body named"):
+        load_arm("custom", xml=str(p), arm_body="nope")
