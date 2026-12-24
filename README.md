@@ -68,6 +68,7 @@ reachlens map --arm ur5e --z 0.3 --half 1.0 -n 61 --jobs 4 --out ur5e.png     # 
 reachlens map --arm ur3 --z 0.15 --tool-length 0.06 --mark 0.28 0.14 hole --out hole.png
 reachlens check --arm ur3 --pose 0.28 0.14 0.15 --tool-length 0.06   # exit 0 reachable, 1 not
 
+reachlens dexterity --arm ur3 --z 0.25 --half 0.4 -n 13 -k 12 --out dex.csv   # share of approach directions that reach each point
 reachlens volume --arm ur3 --tool-length 0.06 --out reach3d.html     # interactive 3D page (about 4 min on a busy machine)
 reachlens render --arm ur3 --tool-length 0.06 --pose 0.28 0.14 0.15 --hole 0.28 0.14 0.12 --out pose.png
 reachlens sweep-gif --arm ur3 --out sweep.gif                        # peg-in-hole approach, defaults to the UR3 example hole

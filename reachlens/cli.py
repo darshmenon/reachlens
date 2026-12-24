@@ -60,6 +60,15 @@ def main(argv=None):
     pl.add_argument("--step", type=float, default=0.1, help="candidate spacing in m")
     pl.add_argument("-n", type=int, default=21, help="map grid points per side")
     pl.add_argument("--top", type=int, default=5)
+    dx = sub.add_parser("dexterity", help="share of approach directions that reach each point on one slice "
+                                           "(reachable = any direction, dexterous = all)")
+    _add_common(dx)
+    dx.add_argument("--z", type=float, help="slice height in m (default per arm)")
+    dx.add_argument("--half", type=float, help="half-width of the xy window in m (default per arm)")
+    dx.add_argument("-n", type=int, default=15, help="grid points per side")
+    dx.add_argument("-k", type=int, default=12, help="approach directions per point")
+    dx.add_argument("--max-tilt", type=float, default=60.0, help="widest tilt from straight down, degrees")
+    dx.add_argument("--out", default="dexterity.csv", help="CSV with x, y, z, index per point")
     r = sub.add_parser("render", help="render the arm at the IK solution for one tool-down pose (PNG)")
     _add_common(r)
     r.add_argument("--pose", nargs=3, type=float, metavar=("X", "Y", "Z"), required=True)
@@ -93,6 +102,24 @@ def main(argv=None):
         return 0 if r.reachable else 1
 
     spec = ARMS.get(a.arm)
+    if a.cmd == "dexterity":
+        from reachlens.mapping import dexterity_map
+        z = a.z if a.z is not None else (spec.default_z if spec else 0.3)
+        half = a.half if a.half is not None else (spec.default_range if spec else 0.8)
+        res = dexterity_map(model, data, site, z, half=half, n=a.n, k=a.k, max_tilt_deg=a.max_tilt, q_home=q0,
+                            tool_length=a.tool_length)
+        import csv as _csv
+        with open(a.out, "w", newline="") as f:
+            w = _csv.writer(f)
+            w.writerow(["x", "y", "z", "index"])
+            for j, y in enumerate(res["ys"]):
+                for i, x in enumerate(res["xs"]):
+                    w.writerow([f"{x:.4f}", f"{y:.4f}", f"{z:.4f}", f"{res['index'][j, i]:.3f}"])
+        pts = res["index"].size
+        print(f"z={z:.2f} m, {a.k} directions within {a.max_tilt:.0f} deg of down: "
+              f"{int(res['reachable'].sum())}/{pts} points reachable, {int(res['dexterous'].sum())}/{pts} dexterous")
+        print(f"wrote {a.out}")
+        return 0
     if a.cmd == "place":
         z = a.z if a.z is not None else (spec.default_z if spec else 0.3)
         reach = (spec.default_range if spec else 0.8)

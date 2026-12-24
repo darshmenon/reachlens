@@ -285,3 +285,36 @@ def test_arm_subtree_of_a_full_robot(tmp_path):
     assert m.nq == 2 and [m.joint(i).name for i in range(m.njnt)] == ["j1", "j2"]
     with pytest.raises(ValueError, match="no body named"):
         load_arm("custom", xml=str(p), arm_body="nope")
+
+
+def test_fibonacci_directions_are_unit_inside_the_cone():
+    from reachlens.mapping import fibonacci_directions
+    d = fibonacci_directions(20, 50.0)
+    assert d.shape == (20, 3)
+    assert np.allclose(np.linalg.norm(d, axis=1), 1.0)
+    assert (d[:, 2] <= -np.cos(np.deg2rad(50.0)) + 1e-9).all()
+    assert len({tuple(np.round(v, 6)) for v in d}) == 20
+
+
+def test_rotation_for_axis_is_a_rotation_with_that_axis():
+    from reachlens.mapping import fibonacci_directions, rotation_for_axis
+    for d in list(fibonacci_directions(6, 70.0)) + [np.array([0.0, 0.0, -1.0])]:
+        R = rotation_for_axis(d)
+        assert np.allclose(R.T @ R, np.eye(3), atol=1e-9) and np.isclose(np.linalg.det(R), 1.0)
+        assert np.allclose(R[:, 2], d)
+
+
+@needs_ur3
+def test_dexterity_map_ur3_reachable_contains_dexterous():
+    from reachlens.mapping import dexterity_map
+    m, d, s, q0 = load_arm("ur3")
+    r = dexterity_map(m, d, s, 0.25, half=0.3, n=3, k=4, max_tilt_deg=30.0, q_home=q0)
+    assert r["index"].shape == (3, 3) and r["reachable"].any()
+    assert (r["dexterous"] <= r["reachable"]).all()
+
+
+@needs_ur3
+def test_cli_dexterity(tmp_path, capsys):
+    out = tmp_path / "dex.csv"
+    rc = main(["dexterity", "--arm", "ur3", "--z", "0.25", "--half", "0.3", "-n", "3", "-k", "3", "--out", str(out)])
+    assert rc == 0 and out.exists() and "dexterous" in capsys.readouterr().out

@@ -175,3 +175,45 @@ def orientation_index(model, data, site, z, half=0.5, n=9, q_home=None, tilts_de
                 ok += int(r.reachable)
             idx[j, i] = ok / len(rots)
     return dict(xs=xs, ys=ys, z=z, index=idx)
+
+
+def fibonacci_directions(k, max_tilt_deg=60.0):
+    """k tool-axis directions spread evenly (by area) over a cone around straight down, by Fibonacci spiral.
+
+    Returns an array (k, 3) of unit vectors; the first is close to straight down, the last is near max_tilt_deg."""
+    golden = np.pi * (3.0 - np.sqrt(5.0))
+    cmax = np.cos(np.deg2rad(max_tilt_deg))
+    out = []
+    for i in range(k):
+        c = 1.0 - (i + 0.5) / k * (1.0 - cmax)
+        s = np.sqrt(max(0.0, 1.0 - c * c))
+        out.append((s * np.cos(golden * i), s * np.sin(golden * i), -c))
+    return np.array(out)
+
+
+def rotation_for_axis(d):
+    """Rotation whose tool z axis is the unit vector d (x axis chosen horizontal where possible)."""
+    d = np.asarray(d, float)
+    x = np.cross([0.0, 0.0, 1.0], d)
+    if np.linalg.norm(x) < 1e-9:
+        x = np.array([1.0, 0.0, 0.0])
+    x = x / np.linalg.norm(x)
+    return np.column_stack([x, np.cross(d, x), d])
+
+
+def dexterity_map(model, data, site, z, half=0.5, n=9, k=12, max_tilt_deg=60.0, q_home=None, tool_length=0.0, **ik_kw):
+    """Capability-map style summary on one horizontal slice.
+
+    For each grid point, the fraction of k approach directions (Fibonacci cone around straight down) that reach it.
+    reachable = at least one direction works; dexterous = all of them do (the two workspace notions of Zacharias et al.).
+    Returns dict(xs, ys, z, index, reachable, dexterous, k)."""
+    rots = [rotation_for_axis(d) for d in fibonacci_directions(k, max_tilt_deg)]
+    xs = np.linspace(-half, half, n)
+    ys = np.linspace(-half, half, n)
+    idx = np.zeros((n, n))
+    for j, y in enumerate(ys):
+        for i, x in enumerate(xs):
+            ok = sum(int(solve_pose(model, data, site, (x, y, z), R, tool_length=tool_length,
+                                    seeds=[q_home] if q_home is not None else [], **ik_kw).reachable) for R in rots)
+            idx[j, i] = ok / len(rots)
+    return dict(xs=xs, ys=ys, z=z, index=idx, reachable=idx > 0, dexterous=idx >= 1.0 - 1e-9, k=k)
