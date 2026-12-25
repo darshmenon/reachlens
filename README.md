@@ -8,10 +8,10 @@
 
 **What you get back:** `REACHABLE` or `UNREACHABLE` for one position, or a map image plus a CSV file (see the pictures below).
 
-**First command** (not on PyPI; models are not bundled, so fetch one first):
+**First command** (models are not bundled, so fetch one first):
 
 ```bash
-pip install git+https://github.com/darshmenon/reachlens        # numpy, mujoco, matplotlib, pillow
+pip install reachlens                                          # numpy, mujoco, matplotlib, pillow
 curl -fL --create-dirs -o ~/models/ur3/ur3.xml \
     https://raw.githubusercontent.com/darshmenon/UR3_ROS2_PICK_AND_PLACE/main/ur_rl_training/models/ur3/ur3.xml
 export REACHLENS_MODELS=~/models
