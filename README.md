@@ -4,7 +4,7 @@
 
 **Use it when** you want to know whether your robot arm can reach a spot, for example before placing a table or a part. It needs no robot and no ROS.
 
-**What it does:** using a MuJoCo model file of the arm (MJCF, an XML description of the robot), it checks positions with the tool pointing straight down and draws a map of which are reachable and how close the arm gets to its joint limits. It ignores collisions. For 6-joint arms.
+**What it does:** using a MuJoCo model file of the arm (MJCF, an XML description of the robot), it checks positions with the tool pointing straight down (or tilted with `--tilt DEG --azimuth DEG`) and draws a map of which are reachable and how close the arm gets to its joint limits. It ignores collisions. For 6-joint arms.
 
 **What you get back:** `REACHABLE` or `UNREACHABLE` for one position, or a map image plus a CSV file (see the pictures below).
 

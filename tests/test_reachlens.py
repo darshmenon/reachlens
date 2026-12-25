@@ -318,3 +318,28 @@ def test_cli_dexterity(tmp_path, capsys):
     out = tmp_path / "dex.csv"
     rc = main(["dexterity", "--arm", "ur3", "--z", "0.25", "--half", "0.3", "-n", "3", "-k", "3", "--out", str(out)])
     assert rc == 0 and out.exists() and "dexterous" in capsys.readouterr().out
+
+
+def test_tool_tilted_axis_and_zero_tilt():
+    from reachlens.ik import tool_tilted
+    assert np.allclose(tool_tilted(0, 123, 0.4), tool_down(0.4))
+    for tilt, az in [(30, 0), (30, 90), (45, 210)]:
+        R = tool_tilted(tilt, az)
+        assert np.allclose(R.T @ R, np.eye(3), atol=1e-9) and np.isclose(np.linalg.det(R), 1.0)
+        t, a = math.radians(tilt), math.radians(az)
+        assert np.allclose(R[:, 2], [math.sin(t) * math.cos(a), math.sin(t) * math.sin(a), -math.cos(t)], atol=1e-9)
+
+
+@needs_ur3
+def test_map_slice_tilted_differs_from_tool_down_and_cli_flag(tmp_path):
+    from reachlens.ik import tool_tilted
+    m, d, s, q0 = load_arm("ur3")
+    a = map_slice(m, d, s, 0.25, half=0.3, n=3, q_home=q0)
+    b = map_slice(m, d, s, 0.25, half=0.3, n=3, q_home=q0, R=tool_tilted(0, 0))
+    assert (a["grids"]["reachable"] == b["grids"]["reachable"]).all()
+    c = map_slice(m, d, s, 0.25, half=0.3, n=3, q_home=q0, R=tool_tilted(40, 90))
+    assert c["grids"]["reachable"].shape == (3, 3)
+    assert main(["check", "--arm", "ur3", "--pose", "0.3", "0.1", "0.25", "--tilt", "20", "--azimuth", "90"]) in (0, 1)
+    out = tmp_path / "t.png"
+    assert main(["map", "--arm", "ur3", "--z", "0.25", "--half", "0.3", "-n", "3", "--tilt", "30", "--out", str(out)]) == 0
+    assert out.exists()

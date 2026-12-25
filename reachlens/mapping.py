@@ -61,16 +61,19 @@ def _solve_rows_parallel(model, site, ys, xs, z, R, tool_length, q_home, ik_kw, 
 
 
 def map_slice(model, data, site, z, half=0.6, n=41, center=(0.0, 0.0), q_home=None, yaw=0.0, tool_length=0.0, jobs=1,
-              **ik_kw):
+              R=None, **ik_kw):
     """Map an n x n horizontal slice at height z. Each point is solved from its left neighbour's solution and from
     the home pose (best margin wins), then from random seeds if both fail. Returns dict(xs, ys, z, rows, grids).
+
+    R overrides the tool orientation (default tool-down with `yaw`), e.g. ik.tool_tilted(30, 90) for a tilted tool.
 
     jobs=1 (default) walks the whole grid in one chain, so a row starts from the previous row's last solution.
     jobs>1 solves rows in separate processes, each row starting fresh; the result then does not depend on `jobs`,
     but a few points can land on a different arm configuration than in the single chain (same reachable mask in
     every case we compared, different manipulability / joint-limit margin at those points)."""
     from reachlens.ik import tool_down
-    R = tool_down(yaw)
+    if R is None:
+        R = tool_down(yaw)
     xs = np.linspace(center[0] - half, center[0] + half, n)
     ys = np.linspace(center[1] - half, center[1] + half, n)
     if jobs is not None and jobs > 1:

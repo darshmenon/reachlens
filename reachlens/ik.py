@@ -25,6 +25,16 @@ def tool_down(yaw=0.0):
     return Rz @ np.array([[1, 0, 0], [0, -1, 0], [0, 0, -1.0]])
 
 
+def tool_tilted(tilt_deg=0.0, azimuth_deg=0.0, yaw=0.0):
+    """Tool orientation whose z axis is tilted `tilt_deg` away from straight down, toward the horizontal direction
+    `azimuth_deg` (0 = +x, 90 = +y). tilt 0 gives exactly tool_down(yaw)."""
+    t, az = np.deg2rad(tilt_deg), np.deg2rad(azimuth_deg)
+    k = np.array([-np.sin(az), np.cos(az), 0.0])
+    K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+    Rt = np.eye(3) + np.sin(-t) * K + (1 - np.cos(-t)) * (K @ K)
+    return Rt @ tool_down(yaw)
+
+
 @dataclass
 class PointResult:
     reachable: bool

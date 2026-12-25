@@ -5,7 +5,7 @@ import sys
 import numpy as np
 
 from reachlens.arms import ARMS, ArmNotFound, load_arm
-from reachlens.ik import solve_pose, tool_down
+from reachlens.ik import solve_pose, tool_down, tool_tilted
 from reachlens.mapping import map_slice, rank_base_positions, summary, write_csv, write_json
 
 
@@ -16,8 +16,14 @@ def _add_common(p):
                                       "(for a full robot with a floating base that carries an arm)")
     p.add_argument("--site", help="tool site name (default attachment_site)")
     p.add_argument("--yaw", type=float, default=0.0, help="tool yaw about the vertical, rad")
+    p.add_argument("--tilt", type=float, default=0.0, help="tilt the tool axis this many degrees away from straight down")
+    p.add_argument("--azimuth", type=float, default=0.0, help="direction of the tilt, degrees from +x (with --tilt)")
     p.add_argument("--tool-length", type=float, default=0.0,
                    help="tool tip distance beyond the site along the tool z axis, m (e.g. 0.06 for a peg)")
+
+
+def _rot(a):
+    return tool_tilted(a.tilt, a.azimuth, a.yaw)
 
 
 def main(argv=None):
@@ -93,7 +99,7 @@ def main(argv=None):
         return 2
 
     if a.cmd == "check":
-        r = solve_pose(model, data, site, a.pose, tool_down(a.yaw), tool_length=a.tool_length, seeds=[q0])
+        r = solve_pose(model, data, site, a.pose, _rot(a), tool_length=a.tool_length, seeds=[q0])
         print(f"{'REACHABLE' if r.reachable else 'UNREACHABLE'}  pos_err={r.pos_err * 1e3:.2f} mm  "
               f"ori_err={r.ori_err_deg:.2f} deg")
         if r.reachable:
@@ -124,7 +130,7 @@ def main(argv=None):
         z = a.z if a.z is not None else (spec.default_z if spec else 0.3)
         reach = (spec.default_range if spec else 0.8)
         far = max(max(abs(x), abs(y)) for x, y in a.target) + a.span
-        res = map_slice(model, data, site, z, half=max(reach * 1.2, 0.3), n=a.n, q_home=q0, yaw=a.yaw,
+        res = map_slice(model, data, site, z, half=max(reach * 1.2, 0.3), n=a.n, q_home=q0, yaw=a.yaw, R=_rot(a),
                         tool_length=a.tool_length)
         cand = np.arange(-a.span, a.span + 1e-9, a.step)
         ranked = rank_base_positions(res, [tuple(t) for t in a.target], [(bx, by) for bx in cand for by in cand])
@@ -146,7 +152,7 @@ def main(argv=None):
         return 0
     if a.cmd == "render":
         from reachlens.render import render_pose
-        r = solve_pose(model, data, site, a.pose, tool_down(a.yaw), tool_length=a.tool_length, seeds=[q0])
+        r = solve_pose(model, data, site, a.pose, _rot(a), tool_length=a.tool_length, seeds=[q0])
         if not r.reachable:
             print(f"UNREACHABLE  pos_err={r.pos_err * 1e3:.2f} mm; nothing rendered")
             return 1
@@ -169,7 +175,7 @@ def main(argv=None):
     from reachlens.plot import plot_slice
     z = a.z if a.z is not None else (spec.default_z if spec else 0.3)
     half = a.half if a.half is not None else (spec.default_range if spec else 0.8)
-    res = map_slice(model, data, site, z, half=half, n=a.n, q_home=q0, yaw=a.yaw, tool_length=a.tool_length,
+    res = map_slice(model, data, site, z, half=half, n=a.n, q_home=q0, yaw=a.yaw, R=_rot(a), tool_length=a.tool_length,
                     jobs=a.jobs)
     s = summary(res)
     plot_slice(res, name, a.out, s, marks=[(float(x), float(y), l) for x, y, l in a.mark])
