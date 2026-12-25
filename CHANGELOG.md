@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 - `--tilt DEG` and `--azimuth DEG` (map, check, place, render): map or check a tilted tool axis instead of straight down. Library: `ik.tool_tilted`, `map_slice(..., R=)`. Unit-tested (axis geometry, zero tilt equals tool-down, CLI run on UR3); not compared against a real arm.
 - `reachlens dexterity`: for each point on a slice, the share of `-k` approach directions (Fibonacci spiral over a cone of `--max-tilt` degrees around straight down) that reach it; prints how many points are reachable (any direction) and dexterous (all directions), writes a CSV. Library: `dexterity_map`, `fibonacci_directions`, `rotation_for_axis`. Unit-tested. UR3, z=0.25 m, 13x13 window of half-width 0.4 m, 12 directions within 60 deg: 168/169 points reachable, 102/169 dexterous. Tool-down alone reaches only about 0.44 m out; the far corners (0.57 m) are reached only with outward tilts.
 - `--arm-body NAME` (with `--xml`): map only that body and its children, fixed in place, so a full robot with a floating base and an arm can be mapped. Unit-tested on a small model.
