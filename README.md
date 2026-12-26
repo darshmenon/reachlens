@@ -167,7 +167,7 @@ a visual stand-in at the hole position, not part of the model.
 - **One solution per point.** The map shows the best of a few IK solutions, not every arm configuration. Visible straight
   boundaries in the manipulability panel (for example the small patch right of the UR3 base) are where the chosen configuration
   changes. A point marked unreachable means the seeds did not converge, which is almost always, but not provably, out of reach.
-- **Tool-down only.** The tool axis points straight down, with a fixed yaw (`--yaw`). Tilted tools are not mapped yet.
+- **One tool direction per map.** The tool points straight down by default, with a fixed yaw (`--yaw`), or at one fixed tilt (`--tilt`, `--azimuth`).
 - Margin is measured against the MJCF limits, which for the UR models are +-2 pi (+-pi for the elbow); tighten them in your
   MJCF if your cell is more restrictive.
 
