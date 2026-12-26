@@ -45,6 +45,7 @@ class PointResult:
     limit_margin: float       # 0 = a joint sits on its limit, 1 = every joint mid-range
     iters: int
     q: np.ndarray
+    sigma_min: float = 0.0    # smallest singular value of the same Jacobian, near 0 at a singularity
 
 
 def _err(R, Rd, p, pd):
@@ -89,6 +90,11 @@ def manipulability(J):
     w = float(np.prod(s))                      # = sqrt(det(J J^T)) for a square or full-row-rank J
     cond = float(s[0] / s[-1]) if s[-1] > 1e-12 else float("inf")
     return w, cond
+
+
+def min_singular_value(J):
+    """Smallest singular value of the Jacobian. Rows mix m/rad and rad/rad, so compare values for one arm only."""
+    return float(np.linalg.svd(J, compute_uv=False)[-1])
 
 
 def reach_bound(model, data, site):
@@ -177,5 +183,7 @@ def solve_pose(model, data, site, pos, R=None, tool_length=0.0, seeds=None, n_ra
     data.qpos[:6] = q
     mujoco.mj_kinematics(model, data)
     mujoco.mj_comPos(model, data)
-    w, cond = manipulability(jacobian(model, data, site))
-    return PointResult(ok, pe, oe, w if ok else 0.0, cond, limit_margin(model, q) if ok else 0.0, it, q)
+    J = jacobian(model, data, site)
+    w, cond = manipulability(J)
+    return PointResult(ok, pe, oe, w if ok else 0.0, cond, limit_margin(model, q) if ok else 0.0, it, q,
+                       min_singular_value(J) if ok else 0.0)

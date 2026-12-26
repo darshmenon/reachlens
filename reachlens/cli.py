@@ -75,6 +75,7 @@ def main(argv=None):
     dx.add_argument("-k", type=int, default=12, help="approach directions per point")
     dx.add_argument("--max-tilt", type=float, default=60.0, help="widest tilt from straight down, degrees")
     dx.add_argument("--out", default="dexterity.csv", help="CSV with x, y, z, index per point")
+    dx.add_argument("--png", help="also write a heatmap of the index to this PNG")
     r = sub.add_parser("render", help="render the arm at the IK solution for one tool-down pose (PNG)")
     _add_common(r)
     r.add_argument("--pose", nargs=3, type=float, metavar=("X", "Y", "Z"), required=True)
@@ -103,7 +104,7 @@ def main(argv=None):
         print(f"{'REACHABLE' if r.reachable else 'UNREACHABLE'}  pos_err={r.pos_err * 1e3:.2f} mm  "
               f"ori_err={r.ori_err_deg:.2f} deg")
         if r.reachable:
-            print(f"manipulability={r.manipulability:.4f}  cond={r.cond:.1f}  limit_margin={r.limit_margin:.2f}")
+            print(f"manipulability={r.manipulability:.4f}  sigma_min={r.sigma_min:.4f}  cond={r.cond:.1f}  limit_margin={r.limit_margin:.2f}")
             print("q = [" + ", ".join(f"{v:.4f}" for v in r.q) + "]")
         return 0 if r.reachable else 1
 
@@ -125,6 +126,11 @@ def main(argv=None):
         print(f"z={z:.2f} m, {a.k} directions within {a.max_tilt:.0f} deg of down: "
               f"{int(res['reachable'].sum())}/{pts} points reachable, {int(res['dexterous'].sum())}/{pts} dexterous")
         print(f"wrote {a.out}")
+        if a.png:
+            from reachlens.plot import plot_dexterity
+            label = os.path.splitext(os.path.basename(a.xml))[0] if a.xml else a.arm
+            plot_dexterity(res, label, a.png, max_tilt_deg=a.max_tilt)
+            print(f"wrote {a.png}")
         return 0
     if a.cmd == "place":
         z = a.z if a.z is not None else (spec.default_z if spec else 0.3)
@@ -180,7 +186,8 @@ def main(argv=None):
     s = summary(res)
     plot_slice(res, name, a.out, s, marks=[(float(x), float(y), l) for x, y, l in a.mark])
     print(f"{name}: {s['reachable']}/{s['points']} poses reachable ({s['success_rate']:.1%}) at z={z:.2f} m, "
-          f"mean manipulability {s['mean_manipulability']:.4f}, min limit margin {s['min_limit_margin']:.2f}")
+          f"mean manipulability {s['mean_manipulability']:.4f}, min sigma_min {s['min_sigma_min']:.4f}, "
+          f"min limit margin {s['min_limit_margin']:.2f}")
     print(f"wrote {a.out}")
     if not a.no_csv:
         csv_path = os.path.splitext(a.out)[0] + ".csv"

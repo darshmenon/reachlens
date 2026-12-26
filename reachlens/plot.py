@@ -31,3 +31,25 @@ def plot_slice(res, arm, out, summ=None, marks=()):
     fig.suptitle(f"{arm.upper()} tool-down reach at z = {res['z']:.2f} m{s}   (grey = unreachable, ^ = base)")
     fig.savefig(out, dpi=110)
     plt.close(fig)
+
+
+def plot_dexterity(res, arm, out, max_tilt_deg=60.0):
+    """Heatmap of the share of approach directions that reach each point of a dexterity_map result."""
+    xs, ys = res["xs"], res["ys"]
+    # xs/ys are sample points, so each cell extends half a step beyond the outer samples
+    hx = (xs[1] - xs[0]) / 2 if len(xs) > 1 else 0.5
+    hy = (ys[1] - ys[0]) / 2 if len(ys) > 1 else 0.5
+    fig, ax = plt.subplots(figsize=(6.4, 5.4), constrained_layout=True)
+    ax.set_facecolor("#d9d9d9")
+    im = ax.imshow(np.ma.masked_less_equal(res["index"], 0.0), origin="lower",
+                   extent=[xs[0] - hx, xs[-1] + hx, ys[0] - hy, ys[-1] + hy], cmap="viridis", vmin=0, vmax=1,
+                   interpolation="nearest")
+    ax.plot(0, 0, "k^", ms=9)
+    ax.set_xlabel("x (m)")
+    ax.set_ylabel("y (m)")
+    ax.set_aspect("equal")
+    fig.colorbar(im, ax=ax, shrink=0.8, label=f"share of {res['k']} approach directions reached")
+    ax.set_title(f"{arm.upper()} dexterity at z = {res['z']:.2f} m, within {max_tilt_deg:.0f} deg of down\n"
+                 "grey = unreachable, ^ = base", fontsize=10)
+    fig.savefig(out, dpi=110)
+    plt.close(fig)

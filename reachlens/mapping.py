@@ -5,7 +5,8 @@ import numpy as np
 
 from reachlens.ik import solve_pose
 
-FIELDS = ["x", "y", "z", "reachable", "pos_err_m", "ori_err_deg", "manipulability", "cond", "limit_margin", "iters"]
+FIELDS = ["x", "y", "z", "reachable", "pos_err_m", "ori_err_deg", "manipulability", "sigma_min", "cond",
+          "limit_margin", "iters"]
 
 
 def _best_solution(model, data, site, pos, R, tool_length, seeds, ik_kw):
@@ -83,14 +84,15 @@ def map_slice(model, data, site, z, half=0.6, n=41, center=(0.0, 0.0), q_home=No
         for y in ys:
             row, prev = _solve_row(model, data, site, y, xs, z, R, tool_length, q_home, ik_kw, prev)
             results.append(row)
-    rows, g = [], {k: np.full((n, n), np.nan) for k in ("reachable", "manipulability", "limit_margin", "cond")}
+    rows, g = [], {k: np.full((n, n), np.nan) for k in ("reachable", "manipulability", "sigma_min", "limit_margin", "cond")}
     for j, (y, row) in enumerate(zip(ys, results)):
         for i, (x, r) in enumerate(zip(xs, row)):
             rows.append(dict(x=x, y=y, z=z, reachable=int(r.reachable), pos_err_m=r.pos_err, ori_err_deg=r.ori_err_deg,
-                             manipulability=r.manipulability, cond=r.cond, limit_margin=r.limit_margin, iters=r.iters))
+                             manipulability=r.manipulability, sigma_min=r.sigma_min, cond=r.cond, limit_margin=r.limit_margin, iters=r.iters))
             g["reachable"][j, i] = float(r.reachable)
             if r.reachable:
                 g["manipulability"][j, i] = r.manipulability
+                g["sigma_min"][j, i] = r.sigma_min
                 g["limit_margin"][j, i] = r.limit_margin
                 g["cond"][j, i] = r.cond
     return dict(xs=xs, ys=ys, z=z, rows=rows, grids=g)
@@ -118,6 +120,7 @@ def summary(res):
     ok = [r for r in rows if r["reachable"]]
     return dict(points=len(rows), reachable=len(ok), success_rate=len(ok) / max(len(rows), 1),
                 mean_manipulability=float(np.mean([r["manipulability"] for r in ok])) if ok else 0.0,
+                min_sigma_min=float(min((r["sigma_min"] for r in ok), default=0.0)),
                 min_limit_margin=float(min((r["limit_margin"] for r in ok), default=0.0)))
 
 

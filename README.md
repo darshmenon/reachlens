@@ -24,6 +24,7 @@ For a grid of tool-down poses it solves inverse kinematics (IK: finding joint an
 
 - **IK success**: did a solution converge (position < 1 mm, tool axis < 0.5 deg off vertical)?
 - **Manipulability**: Yoshikawa `sqrt(det(J J^T))` at the solution, low near singularities.
+- **Smallest singular value** (`sigma_min`) of the same Jacobian: close to 0 means near-singular.
 - **Joint-limit margin**: 0 when some joint sits on its limit, 1 when every joint is mid-range.
 
 ## Quick start
@@ -68,7 +69,7 @@ reachlens map --arm ur5e --z 0.3 --half 1.0 -n 61 --jobs 4 --out ur5e.png     # 
 reachlens map --arm ur3 --z 0.15 --tool-length 0.06 --mark 0.28 0.14 hole --out hole.png
 reachlens check --arm ur3 --pose 0.28 0.14 0.15 --tool-length 0.06   # exit 0 reachable, 1 not
 
-reachlens dexterity --arm ur3 --z 0.25 --half 0.4 -n 13 -k 12 --out dex.csv   # share of approach directions that reach each point
+reachlens dexterity --arm ur3 --z 0.25 --half 0.4 -n 13 -k 12 --out dex.csv --png dex.png   # share of approach directions that reach each point
 reachlens volume --arm ur3 --tool-length 0.06 --out reach3d.html     # interactive 3D page (about 4 min on a busy machine)
 reachlens render --arm ur3 --tool-length 0.06 --pose 0.28 0.14 0.15 --hole 0.28 0.14 0.12 --out pose.png
 reachlens sweep-gif --arm ur3 --out sweep.gif                        # peg-in-hole approach, defaults to the UR3 example hole
@@ -117,7 +118,7 @@ r = solve_pose(model, data, site, (0.28, 0.14, 0.15), tool_length=0.06, seeds=[q
 r.reachable, r.manipulability, r.limit_margin, r.q
 ```
 
-The CSV has `x, y, z, reachable, pos_err_m, ori_err_deg, manipulability, cond, limit_margin, iters` for every grid point.
+The CSV has `x, y, z, reachable, pos_err_m, ori_err_deg, manipulability, sigma_min, cond, limit_margin, iters` for every grid point.
 
 ## Example: is the UR3 peg-in-hole reachable?
 

@@ -316,8 +316,31 @@ def test_dexterity_map_ur3_reachable_contains_dexterous():
 @needs_ur3
 def test_cli_dexterity(tmp_path, capsys):
     out = tmp_path / "dex.csv"
-    rc = main(["dexterity", "--arm", "ur3", "--z", "0.25", "--half", "0.3", "-n", "3", "-k", "3", "--out", str(out)])
+    rc = main(["dexterity", "--arm", "ur3", "--z", "0.25", "--half", "0.3", "-n", "3", "-k", "3", "--out", str(out),
+               "--png", str(tmp_path / "dex.png")])
     assert rc == 0 and out.exists() and "dexterous" in capsys.readouterr().out
+    assert (tmp_path / "dex.png").read_bytes()[:4] == b"\x89PNG"
+
+
+def test_min_singular_value():
+    from reachlens.ik import min_singular_value
+    assert min_singular_value(np.diag([3.0, 2.0, 1.0, 1.0, 1.0, 0.5])) == pytest.approx(0.5)
+    J = np.eye(6)
+    J[5] = J[4]
+    assert min_singular_value(J) == pytest.approx(0.0, abs=1e-12)
+
+
+@needs_ur3
+def test_sigma_min_is_reported_beside_manipulability(tmp_path, capsys):
+    m, d, s, q0 = load_arm("ur3")
+    r = solve_pose(m, d, s, (0.3, 0.1, 0.25), seeds=[q0])
+    assert r.sigma_min > 0 and r.sigma_min ** 6 <= r.manipulability
+    assert solve_pose(m, d, s, (3.0, 0.0, 0.2), seeds=[q0]).sigma_min == 0.0
+    res = map_slice(m, d, s, 0.25, half=0.3, n=3, q_home=q0)
+    write_csv(tmp_path / "r.csv", res["rows"])
+    assert "sigma_min" in next(csv.DictReader(open(tmp_path / "r.csv")))
+    assert main(["check", "--arm", "ur3", "--pose", "0.3", "0.1", "0.25"]) == 0
+    assert "sigma_min=" in capsys.readouterr().out
 
 
 def test_tool_tilted_axis_and_zero_tilt():
